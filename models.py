@@ -1,4 +1,11 @@
-from typing import List, Optional, Dict, Tuple, Any, Protocol, runtime_checkable
+import random
+import re
+import time
+from datetime import UTC, datetime
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
+from email.utils import parsedate_to_datetime
+from typing import Any, Dict, List, Optional, Protocol, Tuple, runtime_checkable
+
 from pydantic import BaseModel, Field, model_validator
 
 
@@ -282,6 +289,46 @@ class GitHubProfile(BaseModel):
     hireable: Optional[bool] = None
 
 
+_HTTP_DATE = re.compile(
+    r"(?:[A-Za-z]{3}, [0-9]{2} [A-Za-z]{3} [0-9]{4} [0-9:]{8} GMT"
+    r"|[A-Za-z]+, [0-9]{2}-[A-Za-z]{3}-(?P<short_year>[0-9]{2}) [0-9:]{8} GMT"
+    r"|[A-Za-z]{3} [A-Za-z]{3} [ 0-9][0-9] [0-9:]{8} [0-9]{4})"
+)
+
+
+def _retry_after_seconds(value: str | None) -> Decimal | None:
+    if not value:
+        return None
+
+    try:
+        delay = Decimal(value)
+    except InvalidOperation:
+        value = value.strip()
+        date = _HTTP_DATE.fullmatch(value)
+        if date is None:
+            return None
+
+        now = time.time()
+        short_year = date.group("short_year")
+        if short_year is not None:
+            # HTTP dates use a rolling 50-year window for two-digit years.
+            current = datetime.fromtimestamp(now, UTC)
+            latest = current.year + 50
+            year = latest - (latest - int(short_year)) % 100
+            start, end = date.span("short_year")
+            value = f"{value[:start]}{year:04d}{value[end:]}"
+        try:
+            retry_at = parsedate_to_datetime(value).replace(tzinfo=UTC)
+            if short_year is not None and year == latest:
+                if retry_at.timetuple()[1:6] > current.timetuple()[1:6]:
+                    retry_at = retry_at.replace(year=year - 100)
+        except (ValueError, OverflowError):
+            return None
+        return Decimal(max(0.0, retry_at.timestamp() - now))
+
+    return delay if delay.is_finite() and delay >= 0 else None
+
+
 class OpenAICompatibleProvider:
     """Generic OpenAI-chat-compatible LLM provider.
 
@@ -310,8 +357,6 @@ class OpenAICompatibleProvider:
         **kwargs
     ) -> Dict[str, Any]:
         import requests
-        import time
-        import random
 
         options = options or {}
         body: Dict[str, Any] = {"model": model, "messages": messages, "stream": False}
@@ -346,10 +391,24 @@ class OpenAICompatibleProvider:
             response = requests.post(url, json=body, headers=headers, timeout=300)
 
             if response.status_code == 429 and attempt < MAX_RETRIES - 1:
-                retry_after = response.headers.get("Retry-After")
-                exp_delay = min(BASE_DELAY * (2 ** attempt), MAX_DELAY)
-                delay = float(retry_after) if retry_after else exp_delay
-                sleep_time = round(delay * random.uniform(0.8, 1.2), 2)
+                retry_after = _retry_after_seconds(response.headers.get("Retry-After"))
+                if retry_after is None:
+                    minimum = 0.0
+                    delay = BASE_DELAY * (2**attempt)
+                else:
+                    if retry_after > MAX_DELAY:
+                        raise requests.HTTPError(
+                            f"429 Too Many Requests: Retry-After exceeds the {MAX_DELAY:g}s retry limit",
+                            response=response,
+                        )
+                    # Round the server minimum up to the precision used for jitter.
+                    minimum = float(
+                        retry_after.quantize(Decimal("0.01"), rounding=ROUND_CEILING)
+                    )
+                    delay = minimum
+
+                jittered = round(delay * random.uniform(0.8, 1.2), 2)
+                sleep_time = min(MAX_DELAY, max(minimum, jittered))
                 print(
                     f"[OpenAICompatibleProvider] Rate limit hit "
                     f"(attempt {attempt + 1}/{MAX_RETRIES}). Retrying in {sleep_time}s..."
