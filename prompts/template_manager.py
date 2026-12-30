@@ -9,6 +9,8 @@ import os
 from typing import Dict, Optional
 from jinja2 import Environment, FileSystemLoader, Template
 
+from console_output import console_print
+
 
 class TemplateManager:
     """
@@ -53,9 +55,9 @@ class TemplateManager:
                 if os.path.exists(template_path):
                     self._templates[section_name] = self.env.get_template(filename)
                 else:
-                    print(f"⚠️ Template file not found: {template_path}")
+                    console_print(f"⚠️ Template file not found: {template_path}")
             except Exception as e:
-                print(f"❌ Error loading template {filename}: {e}")
+                console_print(f"❌ Error loading template {filename}: {e}")
 
     def get_available_sections(self) -> list:
         """
@@ -78,13 +80,13 @@ class TemplateManager:
             Optional[str]: Rendered template string, or None if template not found
         """
         if section_name not in self._templates:
-            print(f"❌ Template not found for section: {section_name}")
-            print(f"Available sections: {self.get_available_sections()}")
+            console_print(f"❌ Template not found for section: {section_name}")
+            console_print(f"Available sections: {self.get_available_sections()}")
             return None
 
         try:
             template = self._templates[section_name]
             return template.render(**kwargs)
         except Exception as e:
-            print(f"❌ Error rendering template for {section_name}: {e}")
+            console_print(f"❌ Error rendering template for {section_name}: {e}")
             return None

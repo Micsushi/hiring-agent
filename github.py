@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from typing import Dict, List, Optional, Any
+from console_output import console_print
 from models import GitHubProfile
 from pdf import logger
 from prompts.template_manager import TemplateManager
@@ -34,18 +35,18 @@ def _fetch_github_api(api_url, params=None):
 
     cache_filename = _create_cache_filename(api_url, params)
     if DEVELOPMENT_MODE and os.path.exists(cache_filename):
-        print(f"Loading cached GitHub data from {cache_filename}")
+        console_print(f"Loading cached GitHub data from {cache_filename}")
         try:
             cached_data = json.loads(Path(cache_filename).read_text(encoding="utf-8"))
             if not cached_data:
                 raise ValueError("Cached data is empty")
             return 200, cached_data
         except Exception as e:
-            print(f"⚠️ Warning: Error reading cache file {cache_filename}: {e}")
+            console_print(f"⚠️ Warning: Error reading cache file {cache_filename}: {e}")
             try:
                 os.remove(cache_filename)
             except Exception as delete_err:
-                print(
+                console_print(
                     f"Failed to delete invalid cache file {cache_filename}: {delete_err}"
                 )
 
@@ -76,7 +77,7 @@ def _fetch_github_api(api_url, params=None):
             # Cap maximum wait time at 1 hour
             max_wait = 3600
             if wait_seconds > max_wait:
-                print(
+                console_print(
                     f"⚠️  Rate limit reset time is too far in the future ({wait_seconds}s). Capping wait to {max_wait}s"
                 )
                 wait_seconds = max_wait
@@ -84,7 +85,7 @@ def _fetch_github_api(api_url, params=None):
             logger.error(
                 f"⚠️  GitHub API rate limit low: {remaining}/{limit} requests remaining. Resets at {reset_time}"
             )
-            print(
+            console_print(
                 f"💡 Tip: Set GITHUB_TOKEN environment variable to increase rate limits (60/hour → 5000/hour)"
             )
 
@@ -93,7 +94,7 @@ def _fetch_github_api(api_url, params=None):
                     f"⏳ Proactively sleeping for {wait_seconds} seconds until rate limit resets..."
                 )
                 time.sleep(wait_seconds)
-                print(f"✅ Rate limit should be reset now. Continuing...")
+                console_print(f"✅ Rate limit should be reset now. Continuing...")
         elif remaining < 100:
             logger.info(
                 f"ℹ️  GitHub API rate limit: {remaining}/{limit} requests remaining"
@@ -143,7 +144,7 @@ def fetch_github_profile(github_url: str) -> Optional[GitHubProfile]:
         username = extract_github_username(github_url)
         logger.info(f"{username}")
         if not username:
-            print(f"Could not extract username from: {github_url}")
+            console_print(f"Could not extract username from: {github_url}")
             return None
 
         api_url = f"https://api.github.com/users/{username}"
@@ -170,17 +171,17 @@ def fetch_github_profile(github_url: str) -> Optional[GitHubProfile]:
 
             return profile
         elif status_code == 404:
-            print(f"GitHub user not found: {username}")
+            console_print(f"GitHub user not found: {username}")
             return None
         else:
-            print(f"GitHub API error: {status_code} - {data}")
+            console_print(f"GitHub API error: {status_code} - {data}")
             return None
 
     except requests.exceptions.RequestException as e:
-        print(f"Error fetching GitHub profile: {e}")
+        console_print(f"Error fetching GitHub profile: {e}")
         return None
     except Exception as e:
-        print(f"Unexpected error fetching GitHub profile: {e}")
+        console_print(f"Unexpected error fetching GitHub profile: {e}")
         return None
 
 
@@ -223,7 +224,7 @@ def fetch_all_github_repos(github_url: str, max_repos: int = 100) -> List[Dict]:
 
         username = extract_github_username(github_url)
         if not username:
-            print(f"Could not extract username from: {github_url}")
+            console_print(f"Could not extract username from: {github_url}")
             return []
 
         api_url = f"https://api.github.com/users/{username}/repos"
@@ -290,24 +291,24 @@ def fetch_all_github_repos(github_url: str, max_repos: int = 100) -> List[Dict]:
                 1 for p in projects if p["project_type"] == "self_project"
             )
 
-            print(f"✅ Found {len(projects)} repositories")
-            print(
+            console_print(f"✅ Found {len(projects)} repositories")
+            console_print(
                 f"📊 Project classification: {open_source_count} open source, {self_project_count} self projects"
             )
             return projects
 
         elif status_code == 404:
-            print(f"GitHub user not found: {username}")
+            console_print(f"GitHub user not found: {username}")
             return []
         else:
-            print(f"GitHub API error: {status_code} - {repos_data}")
+            console_print(f"GitHub API error: {status_code} - {repos_data}")
             return []
 
     except requests.exceptions.RequestException as e:
-        print(f"Error fetching GitHub repositories: {e}")
+        console_print(f"Error fetching GitHub repositories: {e}")
         return []
     except Exception as e:
-        print(f"Unexpected error fetching GitHub repositories: {e}")
+        console_print(f"Unexpected error fetching GitHub repositories: {e}")
         return []
 
 
@@ -366,7 +367,7 @@ def generate_projects_json(projects: List[Dict]) -> List[Dict]:
             "github_project_selection", projects_data=projects_json
         )
 
-        print(
+        console_print(
             f"🤖 Using LLM to select top 5 projects from {len(projects)} repositories..."
         )
 
@@ -412,7 +413,7 @@ def generate_projects_json(projects: List[Dict]) -> List[Dict]:
                     seen_names.add(project_name)
 
             if len(unique_projects) < 7:
-                print(
+                console_print(
                     f"⚠️ LLM selected {len(selected_projects)} projects but {len(unique_projects)} are unique"
                 )
 
@@ -427,21 +428,21 @@ def generate_projects_json(projects: List[Dict]) -> List[Dict]:
             project_names = ", ".join(
                 [proj.get("name", "N/A") for proj in unique_projects]
             )
-            print(
+            console_print(
                 f"✅ LLM selected {len(unique_projects)} unique top projects: {project_names}"
             )
             return unique_projects
 
         except json.JSONDecodeError as e:
-            print(f"ERROR: Error parsing LLM response: {e}")
-            print(f"ERROR: Raw response: {response_text}")
+            console_print(f"ERROR: Error parsing LLM response: {e}")
+            console_print(f"ERROR: Raw response: {response_text}")
 
-            print("🔄 Falling back to first 7 projects")
+            console_print("🔄 Falling back to first 7 projects")
             return projects_data[:7]
 
     except Exception as e:
-        print(f"Error using LLM for project selection: {e}")
-        print("🔄 Falling back to first 7 projects")
+        console_print(f"Error using LLM for project selection: {e}")
+        console_print("🔄 Falling back to first 7 projects")
 
         projects_data = []
         for project in projects[:7]:
@@ -464,14 +465,16 @@ def fetch_and_display_github_info(github_url: str) -> Dict:
     logger.info(f"{github_url}")
     github_profile = fetch_github_profile(github_url)
     if not github_profile:
-        print("\n❌ Failed to fetch GitHub profile details.")
+        console_print("\n❌ Failed to fetch GitHub profile details.")
         return {}
 
-    print("🔍 Fetching all repository details...")
+    console_print("🔍 Fetching all repository details...")
     projects = fetch_all_github_repos(github_url)
 
     if not projects:
-        print("\n❌ No repositories found or failed to fetch repository details.")
+        console_print(
+            "\n❌ No repositories found or failed to fetch repository details."
+        )
 
     profile_json = generate_profile_json(github_profile)
     projects_json = generate_projects_json(projects)
@@ -487,11 +490,14 @@ def fetch_and_display_github_info(github_url: str) -> Dict:
 
 def main(github_url):
     result = fetch_and_display_github_info(github_url)
-    print("\n" + "=" * 60)
-    print("JSON DATA OUTPUT")
-    print("=" * 60)
-    print(json.dumps(result, indent=2, ensure_ascii=False))
-    print("=" * 60)
+    console_print("\n" + "=" * 60)
+    console_print("JSON DATA OUTPUT")
+    console_print("=" * 60)
+    try:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    except UnicodeEncodeError:
+        print(json.dumps(result, indent=2))
+    console_print("=" * 60)
 
     return result
 

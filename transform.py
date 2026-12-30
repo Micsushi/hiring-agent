@@ -2,6 +2,8 @@ from typing import Dict, List, Optional
 import pdb
 from models import JSONResume
 
+from console_output import console_print
+
 
 def transform_parsed_data(parsed_data: Dict) -> Dict:
     try:
@@ -91,7 +93,7 @@ def transform_parsed_data(parsed_data: Dict) -> Dict:
             return parsed_data
 
     except Exception as e:
-        print(f"Error transforming parsed data: {e}")
+        console_print(f"Error transforming parsed data: {e}")
         return parsed_data
 
 

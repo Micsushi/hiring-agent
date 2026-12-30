@@ -1,3 +1,6 @@
+import io
+from contextlib import redirect_stdout
+
 import pytest
 
 import github
@@ -44,3 +47,27 @@ def test_nonpositive_repository_limit_avoids_requests(monkeypatch, max_repos):
 
     monkeypatch.setattr(github, "_fetch_github_api", fetch)
     assert github.fetch_all_github_repos("fixture-owner", max_repos) == []
+
+
+@pytest.mark.parametrize(
+    ("encoding", "status_marker"), [("cp1252", r"\u2705"), ("utf-8", "✅")]
+)
+def test_status_output_keeps_successful_repository_results(
+    monkeypatch, encoding, status_marker
+):
+    def fetch(url, params=None):
+        if params:
+            return 200, [{"name": "fixture-repo", "stargazers_count": 1}]
+        return 200, [{"login": "fixture-owner", "contributions": 1}]
+
+    monkeypatch.setattr(github, "_fetch_github_api", fetch)
+    with io.BytesIO() as output, io.TextIOWrapper(
+        output, encoding=encoding, errors="strict"
+    ) as stream:
+        with redirect_stdout(stream):
+            projects = github.fetch_all_github_repos("fixture-owner", max_repos=1)
+        stream.flush()
+        assert f"{status_marker} Found 1 repositories" in output.getvalue().decode(
+            encoding
+        )
+    assert [p["name"] for p in projects] == ["fixture-repo"]

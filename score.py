@@ -4,12 +4,7 @@ import json
 import logging
 import csv
 
-if sys.platform == "win32":
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
-    if hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(encoding="utf-8")
-
+from console_output import console_print
 from pdf import PDFHandler
 from github import fetch_and_display_github_info
 from models import JSONResume, EvaluationData
@@ -37,12 +32,12 @@ def print_evaluation_results(
     evaluation: EvaluationData, candidate_name: str = "Candidate"
 ):
     """Print evaluation results in a readable format."""
-    print("\n" + "=" * 80)
-    print(f"📊 RESUME EVALUATION RESULTS FOR: {candidate_name}")
-    print("=" * 80)
+    console_print("\n" + "=" * 80)
+    console_print(f"📊 RESUME EVALUATION RESULTS FOR: {candidate_name}")
+    console_print("=" * 80)
 
     if not evaluation:
-        print("❌ No evaluation data available")
+        console_print("❌ No evaluation data available")
         return
 
     # Calculate overall score
@@ -57,7 +52,7 @@ def print_evaluation_results(
 
             # Log warning if score was capped
             if category_score < category_data["score"]:
-                print(
+                console_print(
                     f"⚠️  Warning: {category_name} score capped from {category_data['score']} to {category_score} (max: {category_data['max']})"
                 )
 
@@ -73,14 +68,14 @@ def print_evaluation_results(
     max_possible_score = max_score + 20  # 120 (100 categories + 20 bonus)
     if total_score > max_possible_score:
         total_score = max_possible_score
-        print(f"⚠️  Warning: Total score capped at maximum possible value")
+        console_print(f"⚠️  Warning: Total score capped at maximum possible value")
 
     # Overall Score
-    print(f"\n🎯 OVERALL SCORE: {total_score:.1f}/{max_score}")
+    console_print(f"\n🎯 OVERALL SCORE: {total_score:.1f}/{max_score}")
 
     # Detailed Scores
-    print("\n📈 DETAILED SCORES:")
-    print("-" * 60)
+    console_print("\n📈 DETAILED SCORES:")
+    console_print("-" * 60)
 
     if hasattr(evaluation, "scores") and evaluation.scores:
         # Define category maximums
@@ -95,9 +90,9 @@ def print_evaluation_results(
         if hasattr(evaluation.scores, "open_source") and evaluation.scores.open_source:
             os_score = evaluation.scores.open_source
             capped_score = min(os_score.score, category_maxes["open_source"])
-            print(f"🌐 Open Source:          {capped_score}/{os_score.max}")
-            print(f"   Evidence: {os_score.evidence}")
-            print()
+            console_print(f"🌐 Open Source:          {capped_score}/{os_score.max}")
+            console_print(f"   Evidence: {os_score.evidence}")
+            console_print()
 
         # Self Projects
         if (
@@ -106,17 +101,17 @@ def print_evaluation_results(
         ):
             sp_score = evaluation.scores.self_projects
             capped_score = min(sp_score.score, category_maxes["self_projects"])
-            print(f"🚀 Self Projects:        {capped_score}/{sp_score.max}")
-            print(f"   Evidence: {sp_score.evidence}")
-            print()
+            console_print(f"🚀 Self Projects:        {capped_score}/{sp_score.max}")
+            console_print(f"   Evidence: {sp_score.evidence}")
+            console_print()
 
         # Production Experience
         if hasattr(evaluation.scores, "production") and evaluation.scores.production:
             prod_score = evaluation.scores.production
             capped_score = min(prod_score.score, category_maxes["production"])
-            print(f"🏢 Production Experience: {capped_score}/{prod_score.max}")
-            print(f"   Evidence: {prod_score.evidence}")
-            print()
+            console_print(f"🏢 Production Experience: {capped_score}/{prod_score.max}")
+            console_print(f"   Evidence: {prod_score.evidence}")
+            console_print()
 
         # Technical Skills
         if (
@@ -125,15 +120,15 @@ def print_evaluation_results(
         ):
             tech_score = evaluation.scores.technical_skills
             capped_score = min(tech_score.score, category_maxes["technical_skills"])
-            print(f"💻 Technical Skills:     {capped_score}/{tech_score.max}")
-            print(f"   Evidence: {tech_score.evidence}")
-            print()
+            console_print(f"💻 Technical Skills:     {capped_score}/{tech_score.max}")
+            console_print(f"   Evidence: {tech_score.evidence}")
+            console_print()
 
     # Bonus Points
     if hasattr(evaluation, "bonus_points") and evaluation.bonus_points:
-        print(f"\n⭐ BONUS POINTS: {evaluation.bonus_points.total}")
-        print("-" * 30)
-        print(f"   {evaluation.bonus_points.breakdown}")
+        console_print(f"\n⭐ BONUS POINTS: {evaluation.bonus_points.total}")
+        console_print("-" * 30)
+        console_print(f"   {evaluation.bonus_points.breakdown}")
 
     # Deductions
     if (
@@ -141,29 +136,29 @@ def print_evaluation_results(
         and evaluation.deductions
         and evaluation.deductions.total > 0
     ):
-        print(f"\n⚠️  DEDUCTIONS: -{evaluation.deductions.total}")
-        print("-" * 30)
+        console_print(f"\n⚠️  DEDUCTIONS: -{evaluation.deductions.total}")
+        console_print("-" * 30)
         if evaluation.deductions.reasons:
-            print(f"   {evaluation.deductions.reasons}")
+            console_print(f"   {evaluation.deductions.reasons}")
 
     # Key Strengths
     if hasattr(evaluation, "key_strengths") and evaluation.key_strengths:
-        print(f"\n✅ KEY STRENGTHS:")
-        print("-" * 30)
+        console_print(f"\n✅ KEY STRENGTHS:")
+        console_print("-" * 30)
         for i, strength in enumerate(evaluation.key_strengths, 1):
-            print(f"  {i}. {strength}")
+            console_print(f"  {i}. {strength}")
 
     # Areas for Improvement
     if (
         hasattr(evaluation, "areas_for_improvement")
         and evaluation.areas_for_improvement
     ):
-        print(f"\n🔧 AREAS FOR IMPROVEMENT:")
-        print("-" * 30)
+        console_print(f"\n🔧 AREAS FOR IMPROVEMENT:")
+        console_print("-" * 30)
         for i, area in enumerate(evaluation.areas_for_improvement, 1):
-            print(f"  {i}. {area}")
+            console_print(f"  {i}. {area}")
 
-    print("\n" + "=" * 80)
+    console_print("\n" + "=" * 80)
 
 
 def _evaluate_resume(
@@ -232,7 +227,7 @@ def main(pdf_path):
 
     # Check if cache exists and we're in development mode
     if DEVELOPMENT_MODE and os.path.exists(cache_filename):
-        print(f"Loading cached data from {cache_filename}")
+        console_print(f"Loading cached data from {cache_filename}")
         try:
             cached_data = json.loads(Path(cache_filename).read_text(encoding="utf-8"))
             loaded_resume = JSONResume(**cached_data)
@@ -241,12 +236,12 @@ def main(pdf_path):
             resume_data = loaded_resume
             cache_loaded = True
         except Exception as e:
-            print(f"⚠️ Warning: Invalid cache file {cache_filename}: {e}")
-            print("Ignoring cache and reprocessing PDF...")
+            console_print(f"⚠️ Warning: Invalid cache file {cache_filename}: {e}")
+            console_print("Ignoring cache and reprocessing PDF...")
             try:
                 os.remove(cache_filename)
             except Exception as delete_err:
-                print(
+                console_print(
                     f"Failed to delete invalid cache file {cache_filename}: {delete_err}"
                 )
 
@@ -277,7 +272,7 @@ def main(pdf_path):
     github_data = {}
     github_cache_loaded = False
     if DEVELOPMENT_MODE and os.path.exists(github_cache_filename):
-        print(f"Loading cached data from {github_cache_filename}")
+        console_print(f"Loading cached data from {github_cache_filename}")
         try:
             loaded_github = json.loads(
                 Path(github_cache_filename).read_text(encoding="utf-8")
@@ -291,12 +286,14 @@ def main(pdf_path):
             github_data = loaded_github
             github_cache_loaded = True
         except Exception as e:
-            print(f"⚠️ Warning: Invalid GitHub cache file {github_cache_filename}: {e}")
-            print("Ignoring GitHub cache and refetching...")
+            console_print(
+                f"⚠️ Warning: Invalid GitHub cache file {github_cache_filename}: {e}"
+            )
+            console_print("Ignoring GitHub cache and refetching...")
             try:
                 os.remove(github_cache_filename)
             except Exception as delete_err:
-                print(
+                console_print(
                     f"Failed to delete invalid GitHub cache file {github_cache_filename}: {delete_err}"
                 )
 
@@ -308,7 +305,7 @@ def main(pdf_path):
         github_profile = find_profile(profiles, "Github")
 
         if github_profile:
-            print(
+            console_print(
                 f"Fetching GitHub data"
                 + (
                     " and caching to " + github_cache_filename
@@ -373,12 +370,12 @@ def main(pdf_path):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python score.py <pdf_path>")
+        console_print("Usage: python score.py <pdf_path>")
         exit(1)
     pdf_path = sys.argv[1]
 
     if not os.path.exists(pdf_path):
-        print(f"Error: File '{pdf_path}' does not exist.")
+        console_print(f"Error: File '{pdf_path}' does not exist.")
         exit(1)
 
     main(pdf_path)
