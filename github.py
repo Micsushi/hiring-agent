@@ -217,6 +217,10 @@ def fetch_repo_contributors(owner: str, repo_name: str) -> list[dict]:
 
 def fetch_all_github_repos(github_url: str, max_repos: int = 100) -> List[Dict]:
     try:
+        repo_limit = min(max_repos, 100)
+        if repo_limit <= 0:
+            return []
+
         username = extract_github_username(github_url)
         if not username:
             print(f"Could not extract username from: {github_url}")
@@ -224,13 +228,13 @@ def fetch_all_github_repos(github_url: str, max_repos: int = 100) -> List[Dict]:
 
         api_url = f"https://api.github.com/users/{username}/repos"
 
-        params = {"sort": "updated", "per_page": min(max_repos, 100), "type": "all"}
+        params = {"sort": "updated", "per_page": repo_limit, "type": "all"}
 
         status_code, repos_data = _fetch_github_api(api_url, params=params)
 
         if status_code == 200:
             projects = []
-            for repo in repos_data:
+            for repo in repos_data[:repo_limit]:
                 if repo.get("fork") and repo.get("forks_count", 0) < 5:
                     continue
 
