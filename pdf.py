@@ -4,6 +4,7 @@ import json
 import time
 import logging
 import pymupdf
+from requests.exceptions import RequestException
 
 from models import (
     JSONResume,
@@ -127,6 +128,9 @@ class PDFHandler:
                 logger.error(f"Raw response: {response_text}")
                 return None
 
+        except RequestException:
+            # Transport failures have already used their provider retry budget.
+            raise
         except Exception as e:
             logger.error(f"❌ Error calling LLM for {section_name} section: {e}")
             return None

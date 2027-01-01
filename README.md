@@ -259,8 +259,8 @@ $ python score.py ./resume/sample.pdf
 
 What happens:
 
-1. If development mode is on, the PDF extraction result is cached to `cache/resumecache_<basename>.json`.
-2. If a GitHub profile is found in the resume, repositories are fetched and cached to `cache/githubcache_<basename>.json`.
+1. In development mode, PDF extraction is cached under `cache/score-inputs-v2/` by PDF content and model configuration.
+2. If a GitHub profile is found, the selected GitHub data is cached in the same directory using the PDF, configuration, and profile URL.
 3. The evaluator prints a report and, in development mode, appends a CSV row to `resume_evaluations.csv`.
 
 ---

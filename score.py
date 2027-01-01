@@ -3,6 +3,7 @@ import sys
 import json
 import logging
 import csv
+import hashlib
 
 from console_output import console_print
 from pdf import PDFHandler
@@ -18,7 +19,7 @@ from transform import (
     convert_github_data_to_text,
     convert_blog_data_to_text,
 )
-from config import DEVELOPMENT_MODE
+from config import DEVELOPMENT_MODE, provider_for
 
 logger = logging.getLogger(__name__)
 
@@ -213,20 +214,37 @@ def find_profile(profiles, network):
     )
 
 
+def _score_cache_key(pdf_path: str) -> str:
+    with open(pdf_path, "rb") as pdf_file:
+        pdf_digest = hashlib.file_digest(pdf_file, "sha256").hexdigest()
+    provider = provider_for(DEFAULT_MODEL)
+    inputs = {
+        "pdf": pdf_digest,
+        "model": DEFAULT_MODEL,
+        "model_options": MODEL_PARAMETERS.get(DEFAULT_MODEL),
+        "base_url": provider["base_url"],
+        "structured_output": provider["structured_output"],
+        "extra_body": provider["extra_body"],
+    }
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode("utf-8")).hexdigest()
+
+
 def main(pdf_path):
-    # Create cache filename based on PDF path
-    cache_filename = (
-        f"cache/resumecache_{os.path.basename(pdf_path).replace('.pdf', '')}.json"
-    )
-    github_cache_filename = (
-        f"cache/githubcache_{os.path.basename(pdf_path).replace('.pdf', '')}.json"
-    )
+    cache_key = None
+    cache_filename = None
+    if DEVELOPMENT_MODE:
+        try:
+            cache_key = _score_cache_key(pdf_path)
+        except OSError as e:
+            logger.error(f"An error occurred while reading the PDF: {e}")
+            return None
+        cache_filename = f"cache/score-inputs-v2/resumecache_{cache_key}.json"
 
     resume_data = None
     cache_loaded = False
 
     # Check if cache exists and we're in development mode
-    if DEVELOPMENT_MODE and os.path.exists(cache_filename):
+    if cache_filename and os.path.exists(cache_filename):
         console_print(f"Loading cached data from {cache_filename}")
         try:
             cached_data = json.loads(Path(cache_filename).read_text(encoding="utf-8"))
@@ -248,7 +266,7 @@ def main(pdf_path):
     if not cache_loaded:
         logger.debug(
             f"Extracting data from PDF"
-            + (" and caching to " + cache_filename if DEVELOPMENT_MODE else "")
+            + (" and caching to " + cache_filename if cache_filename else "")
         )
         pdf_handler = PDFHandler()
         resume_data = pdf_handler.extract_json_from_pdf(pdf_path)
@@ -256,7 +274,7 @@ def main(pdf_path):
         if resume_data == None:
             return None
 
-        if DEVELOPMENT_MODE:
+        if cache_filename:
             if is_valid_resume_data(resume_data):
                 os.makedirs(os.path.dirname(cache_filename), exist_ok=True)
                 Path(cache_filename).write_text(
@@ -268,10 +286,18 @@ def main(pdf_path):
                     "Newly extracted resume data is empty/invalid. Skipping cache write."
                 )
 
-    # Check if cache exists and we're in development mode
+    profiles = resume_data.basics.profiles if resume_data.basics else None
+    github_profile = find_profile(profiles, "Github")
+    github_cache_filename = None
+    if cache_key and github_profile:
+        github_key = hashlib.sha256(
+            f"{cache_key}:{github_profile.url}".encode("utf-8")
+        ).hexdigest()
+        github_cache_filename = f"cache/score-inputs-v2/githubcache_{github_key}.json"
+
     github_data = {}
     github_cache_loaded = False
-    if DEVELOPMENT_MODE and os.path.exists(github_cache_filename):
+    if github_cache_filename and os.path.exists(github_cache_filename):
         console_print(f"Loading cached data from {github_cache_filename}")
         try:
             loaded_github = json.loads(
@@ -297,35 +323,28 @@ def main(pdf_path):
                     f"Failed to delete invalid GitHub cache file {github_cache_filename}: {delete_err}"
                 )
 
-    if not github_cache_loaded:
-        # Add validation to handle None values
-        profiles = []
-        if resume_data and hasattr(resume_data, "basics") and resume_data.basics:
-            profiles = resume_data.basics.profiles or []
-        github_profile = find_profile(profiles, "Github")
-
-        if github_profile:
-            console_print(
-                f"Fetching GitHub data"
-                + (
-                    " and caching to " + github_cache_filename
-                    if DEVELOPMENT_MODE
-                    else ""
-                )
+    if not github_cache_loaded and github_profile:
+        console_print(
+            f"Fetching GitHub data"
+            + (
+                " and caching to " + github_cache_filename
+                if github_cache_filename
+                else ""
             )
-            github_data = fetch_and_display_github_info(github_profile.url)
+        )
+        github_data = fetch_and_display_github_info(github_profile.url)
 
-            if (
-                DEVELOPMENT_MODE
-                and github_data
-                and isinstance(github_data, dict)
-                and "profile" in github_data
-            ):
-                os.makedirs(os.path.dirname(github_cache_filename), exist_ok=True)
-                Path(github_cache_filename).write_text(
-                    json.dumps(github_data, indent=2, ensure_ascii=False),
-                    encoding="utf-8",
-                )
+        if (
+            github_cache_filename
+            and github_data
+            and isinstance(github_data, dict)
+            and "profile" in github_data
+        ):
+            os.makedirs(os.path.dirname(github_cache_filename), exist_ok=True)
+            Path(github_cache_filename).write_text(
+                json.dumps(github_data, indent=2, ensure_ascii=False),
+                encoding="utf-8",
+            )
 
     score = _evaluate_resume(resume_data, github_data)
 

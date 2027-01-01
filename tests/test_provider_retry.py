@@ -5,6 +5,7 @@ import pytest
 import requests
 
 from models import OpenAICompatibleProvider
+from pdf import PDFHandler
 
 
 @pytest.fixture
@@ -141,3 +142,65 @@ def test_obsolete_http_date_uses_rolling_century(chat, monkeypatch):
 
     assert len(calls) == 1
     assert sleeps == []
+
+
+def _section_handler(monkeypatch, reply):
+    calls = []
+    sleeps = []
+    provider = OpenAICompatibleProvider("https://provider.invalid/v1")
+
+    def post(url, *, json, **kwargs):
+        section = json["response_format"]["json_schema"]["schema"]["title"]
+        calls.append(section)
+        status, body = reply(section, len(calls))
+        response = requests.Response()
+        response.status_code = status
+        response.url = url
+        response._content = body
+        return response
+
+    monkeypatch.setattr("requests.post", post)
+    monkeypatch.setattr("time.sleep", sleeps.append)
+    monkeypatch.setattr("pdf.initialize_llm_provider", lambda model: provider)
+    return PDFHandler(), calls, sleeps
+
+
+def _model_reply(payload):
+    return json.dumps({"choices": [{"message": {"content": payload}}]}).encode()
+
+
+def test_exhausted_transport_does_not_restart_the_section(monkeypatch):
+    handler, calls, sleeps = _section_handler(monkeypatch, lambda *_: (429, b""))
+
+    assert handler.extract_json_from_text("Synthetic resume") is None
+    assert calls == ["BasicsSection"] * 5
+    assert len(sleeps) == 4
+
+
+@pytest.mark.parametrize(
+    "malformed",
+    [b"not an HTTP JSON body", _model_reply("not model JSON")],
+    ids=["provider-envelope", "model-output"],
+)
+def test_malformed_fifth_response_still_allows_the_section_retry(monkeypatch, malformed):
+    def reply(section, attempt):
+        if attempt <= 4:
+            return 429, b""
+        if attempt == 5:
+            return 200, malformed
+        if section == "BasicsSection":
+            return 200, _model_reply('{"basics":{"name":"Synthetic"}}')
+        return 200, _model_reply("{}")
+
+    handler, calls, sleeps = _section_handler(monkeypatch, reply)
+
+    resume = handler.extract_json_from_text("Synthetic resume")
+    assert resume.basics.name == "Synthetic"
+    assert calls == ["BasicsSection"] * 6 + [
+        "WorkSection",
+        "EducationSection",
+        "SkillsSection",
+        "ProjectsSection",
+        "AwardsSection",
+    ]
+    assert len(sleeps) == 4

@@ -417,7 +417,10 @@ class OpenAICompatibleProvider:
                 continue
 
             response.raise_for_status()
-            data = response.json()
+            try:
+                data = response.json()
+            except requests.exceptions.JSONDecodeError as exc:
+                raise ValueError(f"Invalid JSON response from {url}") from exc
             try:
                 content = data["choices"][0]["message"]["content"]
             except (KeyError, IndexError, TypeError):
